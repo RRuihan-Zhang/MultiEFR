@@ -40,11 +40,12 @@ fit <- fit_EFR(dat$XList, dat$ZList, q = sel$hq, qs_vec = sel$hqs_vec, verbose =
 ```
 
 ### Usage
-For usage examples and guided walkthroughs, check the vignettes directory of the repo or our official website.
-Getting Started with MultiEFR
+For usage examples and guided walkthroughs, check the `vignettes` directory of the repo or our [official website](https://rruihan-zhang.github.io/MultiEFR/).
+
+- [Getting Started with MultiEFR](https://rruihan-zhang.github.io/MultiEFR/articles/MultiEFR_tutorial.html)
 
 ### Simulated codes
-For the codes in the simulation study, check the simuCodes directory of the repo.
+For the codes in the simulation study, check the [simuCodes](https://github.com/RRuihan-Zhang/MultiEFR/tree/main/simuCodes) directory of the repo.
 
 ### News
 MultiEFR version 0.1.0 released! (2026-11-30)

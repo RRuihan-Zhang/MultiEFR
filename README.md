@@ -6,9 +6,6 @@ High-dimensional multi-study elliptical factor regression
 
 To robustly estimate covariate effects and extract study-shared and study-specific latent features from heavy-tailed data derived from multiple heterogeneous sources under covariate-factor confounding, we introduce a high-dimensional multi-study elliptical factor regression model, called MultiEFR, which jointly adjusts for latent confounding and accounts for source heterogeneity without requiring finite second moments.
 
-Installation
-------------
-
 "MultiEFR" depends on the 'Rcpp' and 'RcppArmadillo' packages, which requires appropriate setup of your computer. For users who have set up their system properly for compiling C++ files, the following installation command will work.
 
 ### Install from GitHub

@@ -1,0 +1,121 @@
+---
+title: "Getting Started with MultiEFR"
+author: "Ruihan Zhang and Wei Liu"
+date: "`r Sys.Date()`"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting Started with MultiEFR}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+This vignette introduces the usage of MultiEFR for the analysis of high-dimensional multi-study multivariate data with heavy tails and covariate-factor confounding. In high-dimensional settings, computational efficiency, confounding adjustment, and robustness are particularly crucial.
+
+The package can be loaded with the command, and define some metric functions:
+
+
+```{r helpfunction, message=FALSE, warning=FALSE}
+library(MultiEFR)
+library(irlba)
+
+trace_statistic_fun <- function(H, H0) {
+  tr_fun <- function(x) sum(diag(x))
+  mat1 <- t(H0) %*% H %*% qr.solve(t(H) %*% H) %*% t(H) %*% H0
+  return(tr_fun(mat1) / tr_fun(t(H0) %*% H0))
+}
+
+trace_list_fun <- function(Hlist, H0list) {
+  trvec <- sapply(seq_along(Hlist), function(i) trace_statistic_fun(Hlist[[i]], H0list[[i]]))
+  return(mean(trvec, na.rm = TRUE))
+}
+```
+
+## Generate High-Dimensional Simulated Data
+First, we generate the simulated data with heavy tails, where the idiosyncratic error term follows a multivariate $t$-distribution with degrees of freedom 2, and covariates are confounded with both shared and study-specific latent factors. To simulate a high-dimensional scenario while ensuring computational feasibility, we set the feature dimension to $p = 300$, covariate dimension to $d = 3$, and sample sizes to 80 and 100.
+
+```{r generate, message=FALSE, warning=FALSE}
+set.seed(1)
+nu <- 2       # nu is set to 2 for heavier tails
+p <- 300      # High-dimensional setting
+d_cov <- 3    # Covariate dimension
+nvec <- c(80, 100)
+q <- 3
+qs <- c(2, 2)
+S <- length(nvec)
+
+datList <- generate_sim_data(
+  seed       = 1,
+  nvec       = nvec,
+  p          = p,
+  d_cov      = d_cov,
+  q          = q,
+  qs_vec     = qs,
+  rho        = c(0.5, 0.5),
+  sigma2_eps = c(0.4, 0.6),
+  nu         = nu
+)
+
+XList <- datList$XList
+ZList <- datList$ZList
+```
+
+## Fit the MultiEFR Model
+Fit the MultiEFR model using the function fit_EFR() in the R package MultiEFR. Users can run ?fit_EFR to see the details about this function. We evaluate regression coefficient accuracy via root mean squared error (RMSE), and for two matrices $\widehat{D}$ and $D$, we use the trace statistic to measure their subspace similarity. The trace statistic ranges from 0 to 1, with higher values indicating better performance.
+
+```{r fit, message=FALSE, warning=FALSE}
+tic <- proc.time()
+res <- fit_EFR(XList, ZList, q = q, qs_vec = qs, verbose = FALSE)
+toc <- proc.time()
+time_use <- toc[3] - tic[3]
+```
+
+## Performance Evaluation
+We summarized the estimation accuracy metrics for MultiEFR by calculating the RMSE of the regression coefficient matrix and the trace statistics for loading and factor score matrices against the true parameters.
+```{r eva, message=FALSE, warning=FALSE}
+beta_rmse <- sqrt(mean((res$beta - datList$Beta_true)^2))
+
+results <- data.frame(
+  Metric = c(
+    "Regression Coefficient (Beta RMSE)",
+    "Shared Loading (A)",
+    "Specific Loading (B)",
+    "Shared Factor (F)",
+    "Specific Factor (H)",
+    "Time (s)"
+  ),
+  Value = c(
+    beta_rmse,
+    trace_statistic_fun(res$A, datList$A_true),
+    trace_list_fun(res$B, datList$B_true_list),
+    trace_list_fun(res$F, datList$F_true_list),
+    trace_list_fun(res$H, datList$H_true_list),
+    time_use
+  )
+)
+print(results)
+```
+
+
+## Select the Parameters
+We applied the proposed regularized eigenvalue ratio and aggregated pilot projector thresholding method (selectFac.EFR()) to select the number of shared and study-specific factors. The results show that the method accurately identifies the true latent dimensions even under heavy-tailed errors and covariate confounding.
+
+```{r fit_select, message=FALSE, warning=FALSE}
+hq_res <- selectFac.EFR(XList, ZList, q_max = 10, verbose = FALSE)
+message("Estimated shared q = ", hq_res$hq, " VS true q = ", q)
+message("Estimated specific qs = (", paste(hq_res$hqs_vec, collapse = ", "),
+        ") VS true qs = (", paste(qs, collapse = ", "), ")")
+```
+
+
+```{r setdown, message=FALSE, warning=FALSE,eval = TRUE}
+sessionInfo()
+```
+
+

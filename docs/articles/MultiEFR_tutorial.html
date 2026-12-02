@@ -71,7 +71,7 @@
                         <h4 data-toc-skip class="author">Ruihan Zhang
 and Wei Liu</h4>
             
-            <h4 data-toc-skip class="date">2026-11-30</h4>
+            <h4 data-toc-skip class="date">2026-12-02</h4>
       
 
       <div class="hidden name"><code>MultiEFR_tutorial.Rmd</code></div>
@@ -80,16 +80,14 @@ and Wei Liu</h4>
 
     
     
-<p>This vignette introduces the usage of MultiEFR for the analysis of
-high-dimensional multi-study multivariate data with heavy tails and
-covariate-factor confounding. In high-dimensional settings,
-computational efficiency, confounding adjustment, and robustness are
-particularly crucial.</p>
-<p>The package can be loaded with the command, and define some metric
-functions:</p>
+<p>This vignette introduces the usage of <strong>MultiEFR</strong> for
+analyzing high-dimensional multi-study multivariate data with
+heavy-tailed errors and covariate-factor confounding.</p>
+<p>First, load the package and define the trace statistic helper
+functions to evaluate subspace recovery accuracy:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va">MultiEFR</span><span class="op">)</span></span>
-<span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va">irlba</span><span class="op">)</span></span>
+<span><span class="co">#&gt; MultiEFR: High-dimensional multi-study elliptical factor regression model.</span></span>
 <span></span>
 <span><span class="va">trace_statistic_fun</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">H</span>, <span class="va">H0</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">tr_fun</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span>
@@ -98,32 +96,33 @@ functions:</p>
 <span><span class="op">}</span></span>
 <span></span>
 <span><span class="va">trace_list_fun</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">Hlist</span>, <span class="va">H0list</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">trvec</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">Hlist</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">i</span><span class="op">)</span> <span class="fu">trace_statistic_fun</span><span class="op">(</span><span class="va">Hlist</span><span class="op">[[</span><span class="va">i</span><span class="op">]</span><span class="op">]</span>, <span class="va">H0list</span><span class="op">[[</span><span class="va">i</span><span class="op">]</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="va">trvec</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">Hlist</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">i</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="fu">trace_statistic_fun</span><span class="op">(</span><span class="va">Hlist</span><span class="op">[[</span><span class="va">i</span><span class="op">]</span><span class="op">]</span>, <span class="va">H0list</span><span class="op">[[</span><span class="va">i</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span>
+<span>  <span class="op">}</span><span class="op">)</span></span>
 <span>  <span class="kw"><a href="https://rdrr.io/r/base/function.html" class="external-link">return</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">trvec</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">}</span></span></code></pre></div>
 <div class="section level2">
 <h2 id="generate-high-dimensional-simulated-data">Generate High-Dimensional Simulated Data<a class="anchor" aria-label="anchor" href="#generate-high-dimensional-simulated-data"></a>
 </h2>
-<p>First, we generate the simulated data with heavy tails, where the
-idiosyncratic error term follows a multivariate
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>t</mi><annotation encoding="application/x-tex">t</annotation></semantics></math>-distribution
-with degrees of freedom 2, and covariates are confounded with both
-shared and study-specific latent factors. To simulate a high-dimensional
-scenario while ensuring computational feasibility, we set the feature
-dimension to
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>=</mo><mn>300</mn></mrow><annotation encoding="application/x-tex">p = 300</annotation></semantics></math>,
-covariate dimension to
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">d = 3</annotation></semantics></math>,
-and sample sizes to 80 and 100.</p>
+<p>We simulate
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">S = 3</annotation></semantics></math>
+heterogeneous studies with heavy-tailed idiosyncratic errors following a
+multivariate
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mn>2</mn></msub><annotation encoding="application/x-tex">t_2</annotation></semantics></math>
+distribution
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ν</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">\nu = 2</annotation></semantics></math>),
+where observed covariates
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝐳</mi><mrow><mi>s</mi><mi>i</mi></mrow></msub><annotation encoding="application/x-tex">\mathbf{z}_{si}</annotation></semantics></math>
+are correlated with both study-shared and study-specific latent
+factors.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span></span>
-<span><span class="va">nu</span> <span class="op">&lt;-</span> <span class="fl">2</span>       <span class="co"># nu is set to 2 for heavier tails</span></span>
-<span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fl">300</span>      <span class="co"># High-dimensional setting</span></span>
-<span><span class="va">d_cov</span> <span class="op">&lt;-</span> <span class="fl">3</span>    <span class="co"># Covariate dimension</span></span>
-<span><span class="va">nvec</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">80</span>, <span class="fl">100</span><span class="op">)</span></span>
-<span><span class="va">q</span> <span class="op">&lt;-</span> <span class="fl">3</span></span>
-<span><span class="va">qs</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">2</span><span class="op">)</span></span>
-<span><span class="va">S</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">nvec</span><span class="op">)</span></span>
+<span><span class="va">nu</span> <span class="op">&lt;-</span> <span class="fl">2</span>                      <span class="co"># Degrees of freedom (heavy-tailed t_2 errors)</span></span>
+<span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fl">300</span>                     <span class="co"># Response dimension</span></span>
+<span><span class="va">d_cov</span> <span class="op">&lt;-</span> <span class="fl">3</span>                   <span class="co"># Covariate dimension</span></span>
+<span><span class="va">nvec</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">120</span>, <span class="fl">150</span>, <span class="fl">130</span><span class="op">)</span>     <span class="co"># Sample sizes across S = 3 studies</span></span>
+<span><span class="va">q</span> <span class="op">&lt;-</span> <span class="fl">3</span>                       <span class="co"># True number of shared factors</span></span>
+<span><span class="va">qs</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">2</span>, <span class="fl">2</span><span class="op">)</span>             <span class="co"># True numbers of study-specific factors</span></span>
 <span></span>
 <span><span class="va">datList</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/generate_sim_data.html">generate_sim_data</a></span><span class="op">(</span></span>
 <span>  seed       <span class="op">=</span> <span class="fl">1</span>,</span>
@@ -133,7 +132,7 @@ and sample sizes to 80 and 100.</p>
 <span>  q          <span class="op">=</span> <span class="va">q</span>,</span>
 <span>  qs_vec     <span class="op">=</span> <span class="va">qs</span>,</span>
 <span>  rho        <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.5</span>, <span class="fl">0.5</span><span class="op">)</span>,</span>
-<span>  sigma2_eps <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.4</span>, <span class="fl">0.6</span><span class="op">)</span>,</span>
+<span>  sigma2_eps <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.4</span>, <span class="fl">0.6</span>, <span class="fl">0.5</span><span class="op">)</span>,</span>
 <span>  nu         <span class="op">=</span> <span class="va">nu</span></span>
 <span><span class="op">)</span></span>
 <span></span>
@@ -141,74 +140,102 @@ and sample sizes to 80 and 100.</p>
 <span><span class="va">ZList</span> <span class="op">&lt;-</span> <span class="va">datList</span><span class="op">$</span><span class="va">ZList</span></span></code></pre></div>
 </div>
 <div class="section level2">
+<h2 id="select-the-number-of-latent-factors">Select the Number of Latent Factors<a class="anchor" aria-label="anchor" href="#select-the-number-of-latent-factors"></a>
+</h2>
+<p>In practice, the numbers of shared factors
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>q</mi><annotation encoding="application/x-tex">q</annotation></semantics></math>)
+and study-specific factors
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>q</mi><mi>s</mi></msub><annotation encoding="application/x-tex">q_s</annotation></semantics></math>)
+are unknown. We estimate them from the data using
+<code><a href="../reference/selectFac.EFR.html">selectFac.EFR()</a></code>:</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">hq_res</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/selectFac.EFR.html">selectFac.EFR</a></span><span class="op">(</span><span class="va">XList</span>, <span class="va">ZList</span>, q_max <span class="op">=</span> <span class="fl">10</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sprintf.html" class="external-link">sprintf</a></span><span class="op">(</span><span class="st">"Estimated shared q = %d (True q = %d)\n"</span>, <span class="va">hq_res</span><span class="op">$</span><span class="va">hq</span>, <span class="va">q</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Estimated shared q = 3 (True q = 3)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sprintf.html" class="external-link">sprintf</a></span><span class="op">(</span><span class="st">"Estimated specific qs = (%s) (True qs = (%s))\n"</span>,</span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="va">hq_res</span><span class="op">$</span><span class="va">hqs_vec</span>, collapse <span class="op">=</span> <span class="st">", "</span><span class="op">)</span>,</span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="va">qs</span>, collapse <span class="op">=</span> <span class="st">", "</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Estimated specific qs = (2, 2, 2) (True qs = (2, 2, 2))</span></span></code></pre></div>
+</div>
+<div class="section level2">
 <h2 id="fit-the-multiefr-model">Fit the MultiEFR Model<a class="anchor" aria-label="anchor" href="#fit-the-multiefr-model"></a>
 </h2>
-<p>Fit the MultiEFR model using the function fit_EFR() in the R package
-MultiEFR. Users can run ?fit_EFR to see the details about this function.
-We evaluate regression coefficient accuracy via root mean squared error
-(RMSE), and for two matrices
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>D</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\widehat{D}</annotation></semantics></math>
-and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>,
-we use the trace statistic to measure their subspace similarity. The
-trace statistic ranges from 0 to 1, with higher values indicating better
-performance.</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<p>Using the selected factor dimensions (<code>hq_res$hq</code> and
+<code>hq_res$hqs_vec</code>), we fit the <strong>MultiEFR</strong> model
+via <code><a href="../reference/fit_EFR.html">fit_EFR()</a></code>. Users can run <code><a href="../reference/fit_EFR.html">?fit_EFR</a></code> for
+detailed argument descriptions.</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">tic</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/proc.time.html" class="external-link">proc.time</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="va">res</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_EFR.html">fit_EFR</a></span><span class="op">(</span><span class="va">XList</span>, <span class="va">ZList</span>, q <span class="op">=</span> <span class="va">q</span>, qs_vec <span class="op">=</span> <span class="va">qs</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">res</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_EFR.html">fit_EFR</a></span><span class="op">(</span></span>
+<span>  XList   <span class="op">=</span> <span class="va">XList</span>,</span>
+<span>  ZList   <span class="op">=</span> <span class="va">ZList</span>,</span>
+<span>  q       <span class="op">=</span> <span class="va">hq_res</span><span class="op">$</span><span class="va">hq</span>,</span>
+<span>  qs_vec  <span class="op">=</span> <span class="va">hq_res</span><span class="op">$</span><span class="va">hqs_vec</span>,</span>
+<span>  verbose <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span><span class="op">)</span></span>
 <span><span class="va">toc</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/proc.time.html" class="external-link">proc.time</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="va">time_use</span> <span class="op">&lt;-</span> <span class="va">toc</span><span class="op">[</span><span class="fl">3</span><span class="op">]</span> <span class="op">-</span> <span class="va">tic</span><span class="op">[</span><span class="fl">3</span><span class="op">]</span></span></code></pre></div>
+<span><span class="va">time_use</span> <span class="op">&lt;-</span> <span class="op">(</span><span class="va">toc</span> <span class="op">-</span> <span class="va">tic</span><span class="op">)</span><span class="op">[</span><span class="fl">3</span><span class="op">]</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="performance-evaluation">Performance Evaluation<a class="anchor" aria-label="anchor" href="#performance-evaluation"></a>
 </h2>
-<p>We summarized the estimation accuracy metrics for MultiEFR by
-calculating the RMSE of the regression coefficient matrix and the trace
-statistics for loading and factor score matrices against the true
-parameters.</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<p>We evaluate regression coefficient accuracy via root mean squared
+error (RMSE) against the true
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝛃</mi><mn>0</mn></msub><annotation encoding="application/x-tex">\boldsymbol{\beta}_0</annotation></semantics></math>,
+and compare it with a naive multi-study Huber regression
+(<code>Naive-Huber</code>) that ignores latent confounding. Subspace
+recovery for loading matrices
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝐀</mi><mo>,</mo><msub><mi>𝐁</mi><mi>s</mi></msub></mrow><annotation encoding="application/x-tex">\mathbf{A}, \mathbf{B}_s</annotation></semantics></math>)
+and factor score matrices
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝐅</mi><mi>s</mi></msub><mo>,</mo><msub><mi>𝐇</mi><mi>s</mi></msub></mrow><annotation encoding="application/x-tex">\mathbf{F}_s, \mathbf{H}_s</annotation></semantics></math>)
+is measured by the trace statistic (ranging from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>,
+with values closer to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>
+indicating higher accuracy).</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">beta_rmse</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="op">(</span><span class="va">res</span><span class="op">$</span><span class="va">beta</span> <span class="op">-</span> <span class="va">datList</span><span class="op">$</span><span class="va">Beta_true</span><span class="op">)</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Baseline: Naive Huber regression without latent factor adjustment</span></span>
+<span><span class="va">beta_naive</span> <span class="op">&lt;-</span> <span class="fu">MultiEFR</span><span class="fu">:::</span><span class="fu">solve_multivariate_huber_ridge_cpp</span><span class="op">(</span><span class="va">ZList</span>, <span class="va">XList</span>, <span class="fl">1e-6</span><span class="op">)</span></span>
+<span><span class="va">naive_rmse</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="op">(</span><span class="va">beta_naive</span> <span class="op">-</span> <span class="va">datList</span><span class="op">$</span><span class="va">Beta_true</span><span class="op">)</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">results</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  Metric <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
-<span>    <span class="st">"Regression Coefficient (Beta RMSE)"</span>,</span>
-<span>    <span class="st">"Shared Loading (A)"</span>,</span>
-<span>    <span class="st">"Specific Loading (B)"</span>,</span>
-<span>    <span class="st">"Shared Factor (F)"</span>,</span>
-<span>    <span class="st">"Specific Factor (H)"</span>,</span>
-<span>    <span class="st">"Time (s)"</span></span>
+<span>    <span class="st">"MultiEFR Beta RMSE"</span>,</span>
+<span>    <span class="st">"Naive-Huber Beta RMSE (Unadjusted)"</span>,</span>
+<span>    <span class="st">"Shared Loading (A) Trace"</span>,</span>
+<span>    <span class="st">"Specific Loading (B) Trace"</span>,</span>
+<span>    <span class="st">"Shared Factor (F) Trace"</span>,</span>
+<span>    <span class="st">"Specific Factor (H) Trace"</span>,</span>
+<span>    <span class="st">"Elapsed Time (s)"</span></span>
 <span>  <span class="op">)</span>,</span>
-<span>  Value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>  Value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
 <span>    <span class="va">beta_rmse</span>,</span>
+<span>    <span class="va">naive_rmse</span>,</span>
 <span>    <span class="fu">trace_statistic_fun</span><span class="op">(</span><span class="va">res</span><span class="op">$</span><span class="va">A</span>, <span class="va">datList</span><span class="op">$</span><span class="va">A_true</span><span class="op">)</span>,</span>
 <span>    <span class="fu">trace_list_fun</span><span class="op">(</span><span class="va">res</span><span class="op">$</span><span class="va">B</span>, <span class="va">datList</span><span class="op">$</span><span class="va">B_true_list</span><span class="op">)</span>,</span>
 <span>    <span class="fu">trace_list_fun</span><span class="op">(</span><span class="va">res</span><span class="op">$</span><span class="cn">F</span>, <span class="va">datList</span><span class="op">$</span><span class="va">F_true_list</span><span class="op">)</span>,</span>
 <span>    <span class="fu">trace_list_fun</span><span class="op">(</span><span class="va">res</span><span class="op">$</span><span class="va">H</span>, <span class="va">datList</span><span class="op">$</span><span class="va">H_true_list</span><span class="op">)</span>,</span>
 <span>    <span class="va">time_use</span></span>
-<span>  <span class="op">)</span></span>
+<span>  <span class="op">)</span>, <span class="fl">4</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">results</span><span class="op">)</span></span>
-<span><span class="co">#&gt;                               Metric     Value</span></span>
-<span><span class="co">#&gt; 1 Regression Coefficient (Beta RMSE) 0.1118919</span></span>
-<span><span class="co">#&gt; 2                 Shared Loading (A) 0.9775362</span></span>
-<span><span class="co">#&gt; 3               Specific Loading (B) 0.9658733</span></span>
-<span><span class="co">#&gt; 4                  Shared Factor (F) 0.9458093</span></span>
-<span><span class="co">#&gt; 5                Specific Factor (H) 0.9389135</span></span>
-<span><span class="co">#&gt; 6                           Time (s) 1.0700000</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">results</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                              Metric  Value</span></span>
+<span><span class="co">#&gt;                  MultiEFR Beta RMSE 0.0721</span></span>
+<span><span class="co">#&gt;  Naive-Huber Beta RMSE (Unadjusted) 0.1796</span></span>
+<span><span class="co">#&gt;            Shared Loading (A) Trace 0.9896</span></span>
+<span><span class="co">#&gt;          Specific Loading (B) Trace 0.9773</span></span>
+<span><span class="co">#&gt;             Shared Factor (F) Trace 0.9664</span></span>
+<span><span class="co">#&gt;           Specific Factor (H) Trace 0.9665</span></span>
+<span><span class="co">#&gt;                    Elapsed Time (s) 2.8300</span></span></code></pre></div>
 </div>
 <div class="section level2">
-<h2 id="select-the-parameters">Select the Parameters<a class="anchor" aria-label="anchor" href="#select-the-parameters"></a>
+<h2 id="session-information">Session Information<a class="anchor" aria-label="anchor" href="#session-information"></a>
 </h2>
-<p>We applied the proposed regularized eigenvalue ratio and aggregated
-pilot projector thresholding method (selectFac.EFR()) to select the
-number of shared and study-specific factors. The results show that the
-method accurately identifies the true latent dimensions even under
-heavy-tailed errors and covariate confounding.</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">hq_res</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/selectFac.EFR.html">selectFac.EFR</a></span><span class="op">(</span><span class="va">XList</span>, <span class="va">ZList</span>, q_max <span class="op">=</span> <span class="fl">10</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/message.html" class="external-link">message</a></span><span class="op">(</span><span class="st">"Estimated shared q = "</span>, <span class="va">hq_res</span><span class="op">$</span><span class="va">hq</span>, <span class="st">" VS true q = "</span>, <span class="va">q</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/message.html" class="external-link">message</a></span><span class="op">(</span><span class="st">"Estimated specific qs = ("</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="va">hq_res</span><span class="op">$</span><span class="va">hqs_vec</span>, collapse <span class="op">=</span> <span class="st">", "</span><span class="op">)</span>,</span>
-<span>        <span class="st">") VS true qs = ("</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="va">qs</span>, collapse <span class="op">=</span> <span class="st">", "</span><span class="op">)</span>, <span class="st">")"</span><span class="op">)</span></span></code></pre></div>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/sessionInfo.html" class="external-link">sessionInfo</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="co">#&gt; R version 4.4.1 (2024-06-14 ucrt)</span></span>
@@ -232,17 +259,18 @@ heavy-tailed errors and covariate confounding.</p>
 <span><span class="co">#&gt; [1] stats     graphics  grDevices utils     datasets  methods   base     </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; other attached packages:</span></span>
-<span><span class="co">#&gt; [1] irlba_2.3.7    Matrix_1.7-0   MultiEFR_0.1.0</span></span>
+<span><span class="co">#&gt; [1] MultiEFR_0.1.0</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; loaded via a namespace (and not attached):</span></span>
 <span><span class="co">#&gt;  [1] cli_3.6.5         knitr_1.51        rlang_1.2.0       xfun_0.57        </span></span>
 <span><span class="co">#&gt;  [5] otel_0.2.0        textshaping_1.0.4 jsonlite_2.0.0    htmltools_0.5.9  </span></span>
 <span><span class="co">#&gt;  [9] ragg_1.5.0        sass_0.4.10       rmarkdown_2.30    grid_4.4.1       </span></span>
 <span><span class="co">#&gt; [13] evaluate_1.0.5    jquerylib_0.1.4   fastmap_1.2.0     yaml_2.3.12      </span></span>
-<span><span class="co">#&gt; [17] lifecycle_1.0.5   compiler_4.4.1    fs_2.1.0          htmlwidgets_1.6.4</span></span>
-<span><span class="co">#&gt; [21] Rcpp_1.1.1-1.1    rstudioapi_0.18.0 lattice_0.22-6    systemfonts_1.3.1</span></span>
-<span><span class="co">#&gt; [25] digest_0.6.39     R6_2.6.1          bslib_0.10.0      tools_4.4.1      </span></span>
-<span><span class="co">#&gt; [29] pkgdown_2.2.0     cachem_1.1.0      desc_1.4.3</span></span></code></pre></div>
+<span><span class="co">#&gt; [17] lifecycle_1.0.5   compiler_4.4.1    fs_2.1.0          irlba_2.3.7      </span></span>
+<span><span class="co">#&gt; [21] htmlwidgets_1.6.4 Rcpp_1.1.1-1.1    rstudioapi_0.18.0 lattice_0.22-6   </span></span>
+<span><span class="co">#&gt; [25] systemfonts_1.3.1 digest_0.6.39     R6_2.6.1          Matrix_1.7-0     </span></span>
+<span><span class="co">#&gt; [29] bslib_0.10.0      tools_4.4.1       pkgdown_2.2.0     cachem_1.1.0     </span></span>
+<span><span class="co">#&gt; [33] desc_1.4.3</span></span></code></pre></div>
 </div>
   </div>
 

@@ -1,0 +1,137 @@
+---
+title: "Getting Started with MultiEFR"
+author: "Ruihan Zhang and Wei Liu"
+date: "`r Sys.Date()`"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting Started with MultiEFR}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+This vignette introduces the usage of **MultiEFR** for analyzing high-dimensional multi-study multivariate data with heavy-tailed errors and covariate-factor confounding.
+
+First, load the package and define the trace statistic helper functions to evaluate subspace recovery accuracy:
+
+```{r load-pkg}
+library(MultiEFR)
+
+trace_statistic_fun <- function(H, H0) {
+  tr_fun <- function(x) sum(diag(x))
+  mat1 <- t(H0) %*% H %*% qr.solve(t(H) %*% H) %*% t(H) %*% H0
+  return(tr_fun(mat1) / tr_fun(t(H0) %*% H0))
+}
+
+trace_list_fun <- function(Hlist, H0list) {
+  trvec <- sapply(seq_along(Hlist), function(i) {
+    trace_statistic_fun(Hlist[[i]], H0list[[i]])
+  })
+  return(mean(trvec, na.rm = TRUE))
+}
+```
+
+## Generate High-Dimensional Simulated Data
+
+We simulate $S = 3$ heterogeneous studies with heavy-tailed idiosyncratic errors following a multivariate $t_2$ distribution ($\nu = 2$), where observed covariates $\mathbf{z}_{si}$ are correlated with both study-shared and study-specific latent factors.
+
+```{r sim-data}
+set.seed(1)
+nu <- 2                      # Degrees of freedom (heavy-tailed t_2 errors)
+p <- 300                     # Response dimension
+d_cov <- 3                   # Covariate dimension
+nvec <- c(120, 150, 130)     # Sample sizes across S = 3 studies
+q <- 3                       # True number of shared factors
+qs <- c(2, 2, 2)             # True numbers of study-specific factors
+
+datList <- generate_sim_data(
+  seed       = 1,
+  nvec       = nvec,
+  p          = p,
+  d_cov      = d_cov,
+  q          = q,
+  qs_vec     = qs,
+  rho        = c(0.5, 0.5),
+  sigma2_eps = c(0.4, 0.6, 0.5),
+  nu         = nu
+)
+
+XList <- datList$XList
+ZList <- datList$ZList
+```
+
+## Select the Number of Latent Factors
+
+In practice, the numbers of shared factors ($q$) and study-specific factors ($q_s$) are unknown. We estimate them from the data using `selectFac.EFR()`:
+
+```{r select-factors}
+hq_res <- selectFac.EFR(XList, ZList, q_max = 10, verbose = FALSE)
+
+cat(sprintf("Estimated shared q = %d (True q = %d)\n", hq_res$hq, q))
+cat(sprintf("Estimated specific qs = (%s) (True qs = (%s))\n",
+            paste(hq_res$hqs_vec, collapse = ", "),
+            paste(qs, collapse = ", ")))
+```
+
+## Fit the MultiEFR Model
+
+Using the selected factor dimensions (`hq_res$hq` and `hq_res$hqs_vec`), we fit the **MultiEFR** model via `fit_EFR()`. Users can run `?fit_EFR` for detailed argument descriptions.
+
+```{r fit-model}
+tic <- proc.time()
+res <- fit_EFR(
+  XList   = XList,
+  ZList   = ZList,
+  q       = hq_res$hq,
+  qs_vec  = hq_res$hqs_vec,
+  verbose = FALSE
+)
+toc <- proc.time()
+time_use <- (toc - tic)[3]
+```
+
+## Performance Evaluation
+
+We evaluate regression coefficient accuracy via root mean squared error (RMSE) against the true $\boldsymbol{\beta}_0$, and compare it with a naive multi-study Huber regression (`Naive-Huber`) that ignores latent confounding. Subspace recovery for loading matrices ($\mathbf{A}, \mathbf{B}_s$) and factor score matrices ($\mathbf{F}_s, \mathbf{H}_s$) is measured by the trace statistic (ranging from $0$ to $1$, with values closer to $1$ indicating higher accuracy).
+
+```{r eval-metrics}
+beta_rmse <- sqrt(mean((res$beta - datList$Beta_true)^2))
+
+# Baseline: Naive Huber regression without latent factor adjustment
+beta_naive <- MultiEFR:::solve_multivariate_huber_ridge_cpp(ZList, XList, 1e-6)
+naive_rmse <- sqrt(mean((beta_naive - datList$Beta_true)^2))
+
+results <- data.frame(
+  Metric = c(
+    "MultiEFR Beta RMSE",
+    "Naive-Huber Beta RMSE (Unadjusted)",
+    "Shared Loading (A) Trace",
+    "Specific Loading (B) Trace",
+    "Shared Factor (F) Trace",
+    "Specific Factor (H) Trace",
+    "Elapsed Time (s)"
+  ),
+  Value = round(c(
+    beta_rmse,
+    naive_rmse,
+    trace_statistic_fun(res$A, datList$A_true),
+    trace_list_fun(res$B, datList$B_true_list),
+    trace_list_fun(res$F, datList$F_true_list),
+    trace_list_fun(res$H, datList$H_true_list),
+    time_use
+  ), 4)
+)
+print(results, row.names = FALSE)
+```
+
+## Session Information
+
+```{r session-info}
+sessionInfo()
+```

@@ -16,6 +16,9 @@ remotes::install_github("RRuihan-Zhang/MultiEFR", build_vignettes = TRUE)
 ```
 
 ### Quick Start
+Quick Start
+-----------
+
 ```R
 library(MultiEFR)
 
@@ -33,10 +36,22 @@ dat <- generate_sim_data(
 )
 
 # 2. Select the number of shared and study-specific factors
-sel <- selectFac.EFR(dat$XList, dat$ZList, q_max = 10, verbose = FALSE)
+sel <- selectFac.EFR(
+  dat$XList, dat$ZList,
+  q_max   = 10,
+  C_eta   = 0.3,
+  verbose = FALSE
+)
 
 # 3. Fit the MultiEFR model
 fit <- fit_EFR(dat$XList, dat$ZList, q = sel$hq, qs_vec = sel$hqs_vec, verbose = FALSE)
+
+# 4. Inspect estimated factor numbers and model outputs
+print(sel$hq)               # Estimated shared factors (3)
+print(sel$hqs_vec)          # Estimated study-specific factors (2, 2)
+print(fit$beta[, 1:5])      # Estimated regression coefficients (first 5 responses)
+print(dim(fit$A))           # Dimensions of shared loading matrix A (300 x 3)
+print(lapply(fit$B, dim))   # Dimensions of study-specific loading matrices B_s
 ```
 
 ### Usage

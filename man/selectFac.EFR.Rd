@@ -2,7 +2,7 @@
 % Please edit documentation in R/main.R
 \name{selectFac.EFR}
 \alias{selectFac.EFR}
-\title{Select the Number of Shared and Study-Specific Factors for EFR}
+\title{Select Factor Dimensions Using EFR}
 \usage{
 selectFac.EFR(
   XList,
@@ -10,54 +10,64 @@ selectFac.EFR(
   q_max = 10,
   lambda_val = 1e-06,
   beta_est_method = c("Huber", "LS"),
-  C_c = 0.002,
+  C_c = 0.1,
   C_eta = 1,
-  c_reg = NULL,
-  eta_threshold = NULL,
   min_specific_one = FALSE,
-  n_threads = 2,
+  n_threads = 4,
   sample_pairs = 0,
   subsample_rate = 1,
-  verbose = TRUE,
+  verbose = FALSE,
   seed = NULL
 )
 }
 \arguments{
-\item{XList}{A length-S list of numeric response matrices.}
+\item{XList}{A list of length S containing the response matrices. Each matrix has dimension \eqn{n_s \times p}, where \eqn{n_s} is the sample size of study s and \eqn{p} is the number of features.}
 
-\item{ZList}{A length-S list of numeric covariate matrices.}
+\item{ZList}{A list of length S containing the covariate matrices. Each matrix has dimension \eqn{n_s \times d}, where \eqn{d} is the number of observed covariates.}
 
-\item{q_max}{Maximum number of total factors to probe per study; default is 10.}
+\item{q_max}{Maximum candidate total factor dimension considered in the regularized eigenvalue ratio criterion. Default is 10.}
 
-\item{lambda_val}{Non-negative ridge regularization parameter; default is 1e-6.}
+\item{lambda_val}{Ridge regularization parameter used in the study-specific pilot regression. Default is 1e-6.}
 
-\item{beta_est_method}{Pilot regression method: \code{"Huber"} (default) or \code{"LS"}.}
+\item{beta_est_method}{Method used to estimate the pilot regression coefficients. Options are \code{"Huber"} (default), which uses robust Huber regression, and \code{"LS"}, which uses least squares.}
 
-\item{C_c}{Positive constant for the eigenvalue ratio regularization sequence; default is 0.002.}
+\item{C_c}{Positive regularization constant in the eigenvalue ratio criterion. It determines the magnitude of the additive regularization term \eqn{c_{s,N,p}}. Default is 0.1.}
 
-\item{C_eta}{Positive constant for the projector eigenvalue threshold; default is 1.0.}
+\item{C_eta}{Positive constant controlling the threshold for identifying the shared factor dimension. It determines the threshold through the theoretical sequence \eqn{\eta_{N,p}}. Default is 1.0.}
 
-\item{c_reg}{Optional user-specified regularization constant; default is NULL.}
+\item{min_specific_one}{Logical indicator of whether to impose a minimum of one study-specific factor per study. If TRUE, estimated study-specific dimensions smaller than one are replaced by one. If FALSE, zero study-specific factors are allowed. Default is FALSE.}
 
-\item{eta_threshold}{Optional user-specified threshold in (0, 1); default is NULL.}
+\item{n_threads}{Number of OpenMP threads used in the C++ computations. Default is 4.}
 
-\item{min_specific_one}{Logical indicating whether to enforce at least 1 specific factor per study; default is FALSE.}
+\item{sample_pairs}{Number of randomly sampled observation pairs used to approximate the Kendall scatter matrix. If zero, the subsampling-based procedure is used instead. Default is 0.}
 
-\item{n_threads}{Positive integer specifying OpenMP threads; default is 2.}
+\item{subsample_rate}{Proportion of observations used in the subsampling-based Kendall scatter computation when \code{sample_pairs = 0}. Must belong to (0, 1]. Default is 1.}
 
-\item{sample_pairs}{Integer specifying random pairs for Kendall's tau (0 uses subsampling); default is 0.}
+\item{verbose}{Logical indicator of whether to print the selected factor dimensions. Default is FALSE.}
 
-\item{subsample_rate}{Numeric subsampling rate in (0, 1]; default is 1.}
-
-\item{verbose}{Logical indicating whether to print diagnostic messages; default is TRUE.}
-
-\item{seed}{Optional integer random seed; default is NULL.}
+\item{seed}{Optional random seed for reproducibility. Default is NULL.}
 }
 \value{
-A list containing \code{hq}, \code{hqs_vec}, \code{hqs_raw_vec}, \code{hq_total_vec},
-  \code{beta_init}, \code{K0_list}, \code{eigvals_Pbar}, \code{eta_Np}, \code{c_sNp_vec}, and \code{eig_ratio_K}.
+A list containing:
+\describe{
+  \item{hq}{Estimated shared factor dimension, \eqn{\hat{r}}.}
+  \item{hqs_vec}{Estimated study-specific factor dimensions, \eqn{\hat{r}_s}.}
+  \item{hq_total_vec}{Estimated total factor dimensions, \eqn{\hat{q}_s}.}
+  \item{eigvals_Pbar}{Leading eigenvalues of the aggregated
+    projection matrix.}
+  \item{eta_Np}{Threshold parameter used for shared factor selection.}
+  \item{c_sNp_vec}{Study-specific regularization constants
+    used in the eigenvalue ratio criterion.}
+  \item{eig_ratio_K}{Eigenvalue ratios calculated for each study.}
+}
 }
 \description{
-Automatically estimate the number of study-shared factors and study-specific factors
-via regularized eigenvalue ratio and aggregated pilot projector thresholding.
+Select the total, shared, and study-specific factor dimensions
+using the EFR factor selection procedure.
+}
+\details{
+The estimated dimensions satisfy
+\deqn{\hat{r}_s = \hat{q}_s - \hat{r}}
+when \code{min_specific_one = FALSE}.
+The default procedure allows zero study-specific factors.
 }

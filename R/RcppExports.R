@@ -21,7 +21,7 @@ EFR_estimate_beta_full_cpp <- function(XList_centered, ZList_centered, q, qs_vec
     .Call(`_MultiEFR_EFR_estimate_beta_full_cpp`, XList_centered, ZList_centered, q, qs_vec, lambda_val, use_huber, subsample_rate, n_threads, sampling_method, sample_pairs, verbose)
 }
 
-EFR_select_fac_profiled <- function(XList, ZList, q_max = 10L, lambda_val = 1e-6, use_huber = TRUE, C_c = 0.002, C_eta = 1.0, min_specific_one = FALSE, subsample_rate = 1.0, sampling_method = 1L, sample_pairs = 0L, n_threads = 4L, verbose = TRUE) {
+EFR_select_fac_profiled <- function(XList, ZList, q_max = 10L, lambda_val = 1e-6, use_huber = TRUE, C_c = 0.1, C_eta = 1.0, min_specific_one = FALSE, subsample_rate = 1.0, sampling_method = 1L, sample_pairs = 0L, n_threads = 4L, verbose = TRUE) {
     .Call(`_MultiEFR_EFR_select_fac_profiled`, XList, ZList, q_max, lambda_val, use_huber, C_c, C_eta, min_specific_one, subsample_rate, sampling_method, sample_pairs, n_threads, verbose)
 }
 

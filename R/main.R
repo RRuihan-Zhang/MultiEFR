@@ -238,185 +238,193 @@ fit_EFR <- function(XList, ZList, q, qs_vec, lambda_val = 1e-6,
   return(model_output)
 }
 
-# -------------------------------------------------------------------------
-# Main Exported Function 2: Select Number of Factors
-# -------------------------------------------------------------------------
-#' Select the Number of Shared and Study-Specific Factors for EFR
+
+# =========================================================================
+# EFR Factor Number Selection
+# =========================================================================
+#' Select Factor Dimensions Using EFR
 #'
 #' @description
-#' Automatically estimate the number of study-shared factors and study-specific factors
-#' via regularized eigenvalue ratio and aggregated pilot projector thresholding.
+#' Select the total, shared, and study-specific factor dimensions
+#' using the EFR factor selection procedure.
 #'
-#' @param XList A length-S list of numeric response matrices.
-#' @param ZList A length-S list of numeric covariate matrices.
-#' @param q_max Maximum number of total factors to probe per study; default is 10.
-#' @param lambda_val Non-negative ridge regularization parameter; default is 1e-6.
-#' @param beta_est_method Pilot regression method: \code{"Huber"} (default) or \code{"LS"}.
-#' @param C_c Positive constant for the eigenvalue ratio regularization sequence; default is 0.002.
-#' @param C_eta Positive constant for the projector eigenvalue threshold; default is 1.0.
-#' @param c_reg Optional user-specified regularization constant; default is NULL.
-#' @param eta_threshold Optional user-specified threshold in (0, 1); default is NULL.
-#' @param min_specific_one Logical indicating whether to enforce at least 1 specific factor per study; default is FALSE.
-#' @param n_threads Positive integer specifying OpenMP threads; default is 2.
-#' @param sample_pairs Integer specifying random pairs for Kendall's tau (0 uses subsampling); default is 0.
-#' @param subsample_rate Numeric subsampling rate in (0, 1]; default is 1.
-#' @param verbose Logical indicating whether to print diagnostic messages; default is TRUE.
-#' @param seed Optional integer random seed; default is NULL.
+#' @param XList A list of length S containing the response matrices. Each matrix has dimension \eqn{n_s \times p}, where \eqn{n_s} is the sample size of study s and \eqn{p} is the number of features.
+#' @param ZList A list of length S containing the covariate matrices. Each matrix has dimension \eqn{n_s \times d}, where \eqn{d} is the number of observed covariates.
+#' @param q_max Maximum candidate total factor dimension considered in the regularized eigenvalue ratio criterion. Default is 10.
+#' @param lambda_val Ridge regularization parameter used in the study-specific pilot regression. Default is 1e-6.
+#' @param beta_est_method Method used to estimate the pilot regression coefficients. Options are \code{"Huber"} (default), which uses robust Huber regression, and \code{"LS"}, which uses least squares.
+#' @param C_c Positive regularization constant in the eigenvalue ratio criterion. It determines the magnitude of the additive regularization term \eqn{c_{s,N,p}}. Default is 0.1.
+#' @param C_eta Positive constant controlling the threshold for identifying the shared factor dimension. It determines the threshold through the theoretical sequence \eqn{\eta_{N,p}}. Default is 1.0.
+#' @param min_specific_one Logical indicator of whether to impose a minimum of one study-specific factor per study. If TRUE, estimated study-specific dimensions smaller than one are replaced by one. If FALSE, zero study-specific factors are allowed. Default is FALSE.
+#' @param n_threads Number of OpenMP threads used in the C++ computations. Default is 4.
+#' @param sample_pairs Number of randomly sampled observation pairs used to approximate the Kendall scatter matrix. If zero, the subsampling-based procedure is used instead. Default is 0.
+#' @param subsample_rate Proportion of observations used in the subsampling-based Kendall scatter computation when \code{sample_pairs = 0}. Must belong to (0, 1]. Default is 1.
+#' @param verbose Logical indicator of whether to print the selected factor dimensions. Default is FALSE.
+#' @param seed Optional random seed for reproducibility. Default is NULL.
 #'
-#' @return A list containing \code{hq}, \code{hqs_vec}, \code{hqs_raw_vec}, \code{hq_total_vec},
-#'   \code{beta_init}, \code{K0_list}, \code{eigvals_Pbar}, \code{eta_Np}, \code{c_sNp_vec}, and \code{eig_ratio_K}.
+#' @return A list containing:
+#' \describe{
+#'   \item{hq}{Estimated shared factor dimension, \eqn{\hat{r}}.}
+#'   \item{hqs_vec}{Estimated study-specific factor dimensions, \eqn{\hat{r}_s}.}
+#'   \item{hq_total_vec}{Estimated total factor dimensions, \eqn{\hat{q}_s}.}
+#'   \item{eigvals_Pbar}{Leading eigenvalues of the aggregated
+#'     projection matrix.}
+#'   \item{eta_Np}{Threshold parameter used for shared factor selection.}
+#'   \item{c_sNp_vec}{Study-specific regularization constants
+#'     used in the eigenvalue ratio criterion.}
+#'   \item{eig_ratio_K}{Eigenvalue ratios calculated for each study.}
+#' }
+#'
+#' @details
+#' The estimated dimensions satisfy
+#' \deqn{\hat{r}_s = \hat{q}_s - \hat{r}}
+#' when \code{min_specific_one = FALSE}.
+#' The default procedure allows zero study-specific factors.
+#'
 #' @export
-selectFac.EFR <- function(XList, ZList, 
-                          q_max = 10, 
-                          lambda_val = 1e-6, 
-                          beta_est_method = c("Huber", "LS"), 
-                          C_c = 0.002,
-                          C_eta = 1.0,
-                          c_reg = NULL,
-                          eta_threshold = NULL,
-                          min_specific_one = FALSE,
-                          n_threads = 2, sample_pairs = 0, subsample_rate = 1, 
-                          verbose = TRUE, seed = NULL) {
+selectFac.EFR <- function(
+    XList,
+    ZList,
+    q_max = 10,
+    lambda_val = 1e-6,
+    beta_est_method = c("Huber", "LS"),
+    C_c = 0.1,
+    C_eta = 1.0,
+    min_specific_one = FALSE,
+    n_threads = 4,
+    sample_pairs = 0,
+    subsample_rate = 1,
+    verbose = FALSE,
+    seed = NULL
+) {
   
-  if (q_max < 1) stop("[selectFac.EFR] Error: q_max must be at least 1!")
-  if (!is.list(XList) || !is.list(ZList)) stop("[selectFac.EFR] Error: XList and ZList must be lists of matrices.")
-  if (length(XList) != length(ZList)) stop("[selectFac.EFR] Error: XList and ZList must have the same length S.")
-  if (C_c <= 0 || C_eta <= 0) stop("[selectFac.EFR] Error: C_c and C_eta must be positive constants.")
-  if (!is.logical(min_specific_one) || length(min_specific_one) != 1 || is.na(min_specific_one)) {
-    stop("[selectFac.EFR] Error: min_specific_one must be a single logical value (TRUE or FALSE).")
+  # -----------------------------------------------------------------------
+  # 1. Input preparation
+  # -----------------------------------------------------------------------
+  
+  if (!is.list(XList) || !is.list(ZList))
+    stop("XList and ZList must be lists.")
+  
+  S <- length(XList)
+  
+  if (S == 0 || length(ZList) != S)
+    stop("XList and ZList must have the same positive length.")
+  
+  XList <- lapply(XList, function(x) {
+    x <- as.matrix(x)
+    storage.mode(x) <- "double"
+    x
+  })
+  
+  ZList <- lapply(ZList, function(z) {
+    z <- as.matrix(z)
+    storage.mode(z) <- "double"
+    z
+  })
+  
+  p <- ncol(XList[[1]])
+  d <- ncol(ZList[[1]])
+  
+  for (s in seq_len(S)) {
+    if (nrow(XList[[s]]) != nrow(ZList[[s]]))
+      stop("XList and ZList have incompatible sample sizes.")
+    
+    if (ncol(XList[[s]]) != p || ncol(ZList[[s]]) != d)
+      stop("All studies must have the same feature and covariate dimensions.")
+    
+    if (nrow(XList[[s]]) < 2 ||
+        any(!is.finite(XList[[s]])) ||
+        any(!is.finite(ZList[[s]])))
+      stop("Input matrices must contain at least two observations and no non-finite values.")
   }
   
-  chosen_beta_method <- match.arg(beta_est_method)
+  # Center each study separately
+  XList <- lapply(XList, scale, center = TRUE, scale = FALSE)
+  ZList <- lapply(ZList, scale, center = TRUE, scale = FALSE)
+  
+  # -----------------------------------------------------------------------
+  # 2. Parameter preparation
+  # -----------------------------------------------------------------------
+  
+  if (q_max < 1 || q_max != as.integer(q_max))
+    stop("q_max must be a positive integer.")
+  
+  if (lambda_val < 0 || C_c <= 0 || C_eta <= 0)
+    stop("lambda_val must be non-negative; C_c and C_eta must be positive.")
+  
+  if (n_threads < 1 || n_threads != as.integer(n_threads))
+    stop("n_threads must be a positive integer.")
+  
+  if (sample_pairs < 0 ||
+      sample_pairs != as.integer(sample_pairs))
+    stop("sample_pairs must be a non-negative integer.")
+  
+  if (subsample_rate <= 0 || subsample_rate > 1)
+    stop("subsample_rate must belong to (0, 1].")
+  
+  if (!is.logical(min_specific_one) || length(min_specific_one) != 1 ||
+      is.na(min_specific_one))
+    stop("min_specific_one must be TRUE or FALSE.")
+  
+  beta_est_method <- match.arg(beta_est_method)
   
   if (!is.null(seed)) {
-    if (length(seed) != 1 || !is.numeric(seed) || seed != round(seed)) {
+    if (length(seed) != 1 || !is.finite(seed) ||
+        seed != as.integer(seed))
       stop("seed must be an integer or NULL.")
-    }
-    if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
-      oldseed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-      on.exit(assign(".Random.seed", oldseed, envir = .GlobalEnv), add = TRUE)
-    } else {
-      on.exit(rm(".Random.seed", envir = .GlobalEnv), add = TRUE)
-    }
     set.seed(seed)
   }
   
-  S     <- length(XList)
-  nvec  <- sapply(XList, nrow)
-  p     <- ncol(XList[[1]])
-  d_cov <- ncol(ZList[[1]])
-  N_tot <- sum(nvec)
+  if (sample_pairs > 0)
+    subsample_rate <- 1.0
   
-  qd_probe <- min(p - 1, q_max)
-  if (qd_probe < 1) stop("[selectFac.EFR] Error: p is too small for factor selection.")
+  sampling_method <- if (sample_pairs == 0) 1L else 2L
   
-  XList_centered <- lapply(XList, scale, scale = FALSE)
-  ZList_centered <- lapply(ZList, scale, scale = FALSE)
+  # -----------------------------------------------------------------------
+  # 3. Call C++ factor selection engine
+  # -----------------------------------------------------------------------
   
-  compute_kendall_mat <- function(Resid_mat) {
-    if (sample_pairs == 0) {
-      return(SK_subsample_fast_cpp_parallel(Resid_mat, rate = subsample_rate, n_threads = as.integer(n_threads)))
-    } else {
-      m_pairs <- if (sample_pairs == 1) as.integer(nrow(Resid_mat) * log(nrow(Resid_mat))) else as.integer(sample_pairs)
-      return(SK_pair_MC_cpp_parallel(Resid_mat, m = m_pairs, n_threads = as.integer(n_threads)))
-    }
-  }
+  fit <- EFR_select_fac_profiled(
+    XList           = XList,
+    ZList           = ZList,
+    q_max           = as.integer(q_max),
+    lambda_val      = as.numeric(lambda_val),
+    use_huber       = (beta_est_method == "Huber"),
+    C_c             = as.numeric(C_c),
+    C_eta           = as.numeric(C_eta),
+    min_specific_one = min_specific_one,
+    subsample_rate  = as.numeric(subsample_rate),
+    sampling_method = sampling_method,
+    sample_pairs    = as.integer(sample_pairs),
+    n_threads       = as.integer(n_threads),
+    verbose         = FALSE
+  )
   
-  # Stage 1
-  if (verbose) {
-    message("[EFR-Select] Stage 1: Full-sample pilot residuals & regularized ER selection for total dimensions...")
-  }
-  
-  beta_init_list <- vector("list", S)
-  K0_list        <- vector("list", S)
-  eig0_list      <- vector("list", S)
-  hq_total_vec   <- rep(NA_integer_, S)
-  c_sNp_vec      <- rep(NA_real_, S)
-  er_ratio_list  <- vector("list", S)
-  
-  for (s in seq_len(S)) {
-    if (chosen_beta_method == "Huber") {
-      beta_init_list[[s]] <- solve_multivariate_huber_ridge_cpp(
-        list(ZList_centered[[s]]), list(XList_centered[[s]]), lambda_val
-      )
-    } else {
-      reg_s <- (nvec[s] * lambda_val + 1e-10) * diag(d_cov)
-      beta_init_list[[s]] <- solve(crossprod(ZList_centered[[s]]) + reg_s,
-                                   crossprod(ZList_centered[[s]], XList_centered[[s]]))
-    }
-    
-    Resid_s <- XList_centered[[s]] - ZList_centered[[s]] %*% beta_init_list[[s]]
-    K0_s    <- compute_kendall_mat(Resid_s)
-    K0_list[[s]] <- K0_s
-    
-    eig_res <- eigen(0.5 * (K0_s + t(K0_s)), symmetric = TRUE)
-    eig0_list[[s]] <- eig_res
-    
-    m_s   <- min(nvec[s], p)
-    c_sNp <- if (is.null(c_reg)) C_c * log(1 + m_s) / sqrt(m_s) else c_reg
-    c_sNp_vec[s] <- c_sNp
-    
-    vals_s <- pmax(eig_res$values[1:(qd_probe + 1)], 0)
-    er_s   <- (vals_s[1:qd_probe] + c_sNp) / (vals_s[2:(qd_probe + 1)] + c_sNp)
-    er_ratio_list[[s]] <- er_s
-    hq_total_vec[s]    <- which.max(er_s)
-    
-    if (verbose) {
-      message(sprintf("   - Study %d: selected total hat_q_%d = %d (c_sNp = %.4f)",
-                      s, s, hq_total_vec[s], c_sNp))
-    }
-  }
-  
-  # Stage 2
-  if (verbose) {
-    message("[EFR-Select] Stage 2: Constructing aggregated pilot projector and splitting (r, r_s)...")
-  }
-  
-  P_breve <- matrix(0, p, p)
-  for (s in seq_len(S)) {
-    qs_hat  <- hq_total_vec[s]
-    U_s     <- eig0_list[[s]]$vectors[, 1:qs_hat, drop = FALSE]
-    P_s     <- tcrossprod(U_s)
-    w_s     <- nvec[s] / N_tot
-    P_breve <- P_breve + w_s * P_s
-  }
-  
-  m_min  <- min(pmin(nvec, p))
-  h_Np   <- log(1 + m_min) / sqrt(m_min)
-  eta_Np <- if (is.null(eta_threshold)) min(0.5, C_eta * sqrt(h_Np)) else eta_threshold
-  
-  q_min        <- min(hq_total_vec)
-  eigvals_Pbar <- eigen(0.5 * (P_breve + t(P_breve)), symmetric = TRUE, only.values = TRUE)$values[1:q_min]
-  
-  hr          <- sum(eigvals_Pbar > (1 - eta_Np))
-  hrs_raw_vec <- hq_total_vec - hr
-  
-  if (min_specific_one) {
-    hrs_vec <- pmax(1L, as.integer(hrs_raw_vec))
-    if (verbose && any(hrs_raw_vec < 1)) {
-      message(sprintf("   - [min_specific_one = TRUE] Clipped raw specific factors (%s) -> (%s)",
-                      paste(hrs_raw_vec, collapse = ", "), paste(hrs_vec, collapse = ", ")))
-    }
-  } else {
-    hrs_vec <- hrs_raw_vec
-  }
+  # -----------------------------------------------------------------------
+  # 4. Print results
+  # -----------------------------------------------------------------------
   
   if (verbose) {
-    message(sprintf("   - Shared factor dimension hat_r = %d (threshold > %.3f, eta_Np = %.3f, q_min = %d)", 
-                    hr, 1 - eta_Np, eta_Np, q_min))
-    message(sprintf("   - Specific factor dimensions hat_r_s = (%s)", paste(hrs_vec, collapse = ", ")))
+    cat("\n============================================\n")
+    cat("MultiEFR Factor Number Selection\n")
+    cat("============================================\n")
+    
+    cat("Shared factor dimension:\n")
+    cat("  r_hat =", fit$hq, "\n")
+    
+    cat("Study-specific factor dimensions:\n")
+    cat("  r_s_hat =",
+        paste(fit$hqs_vec, collapse = ", "), "\n")
+    
+    cat("Total factor dimensions:\n")
+    cat("  q_s_hat =",
+        paste(fit$hq_total_vec, collapse = ", "), "\n")
+    
+    cat("Threshold eta_Np =", fit$eta_Np, "\n")
+    cat("============================================\n")
   }
   
-  return(list(
-    hq           = hr,
-    hqs_vec      = hrs_vec,
-    hqs_raw_vec  = hrs_raw_vec,
-    hq_total_vec = hq_total_vec,
-    beta_init    = beta_init_list,
-    K0_list      = K0_list,
-    eigvals_Pbar = eigvals_Pbar,
-    eta_Np       = eta_Np,
-    c_sNp_vec    = c_sNp_vec,
-    eig_ratio_K  = er_ratio_list
-  ))
+  return(fit)
 }
+
+

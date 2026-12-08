@@ -16,8 +16,6 @@ remotes::install_github("RRuihan-Zhang/MultiEFR", build_vignettes = TRUE)
 ```
 
 ### Quick Start
-Quick Start
------------
 
 ```R
 library(MultiEFR)
